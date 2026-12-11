@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>스펙핏 (SpecFit)</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+<header class="bg-white border-b px-6 py-4">
+  <h1 class="text-xl font-bold">스펙핏 <span class="text-slate-400 text-sm font-normal">공모전·대외활동 AI 역량 매칭</span></h1>
+  <p class="text-xs text-slate-500 mt-1">AI는 입력한 내용만 근거로 씁니다. 공모전 주최 측의 AI 작성 규정을 먼저 확인하세요.</p>
+</header>
+
+<main class="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-4 p-4">
+  <section class="bg-white rounded-xl shadow p-4 space-y-3 h-fit lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
+    <h2 class="font-semibold">공고 본문</h2>
+    <textarea id="notice" rows="10" class="w-full border rounded p-2 text-sm" placeholder="공고 요강을 붙여넣으세요"></textarea>
+    <div class="space-y-2 border rounded p-2 bg-slate-50">
+      <label for="ghUrl" class="text-sm font-semibold">GitHub 저장소에서 가져오기</label>
+      <div class="flex gap-2">
+        <input id="ghUrl" type="url" placeholder="https://github.com/owner/repo" class="flex-1 min-w-0 border rounded p-2 text-sm">
+        <button id="ghImport" class="border rounded px-3 text-sm bg-white hover:bg-slate-100 whitespace-nowrap">가져오기</button>
+      </div>
+      <p class="text-xs text-slate-500">공개 저장소만 가능합니다. 가져온 내용은 프로젝트 전체 설명이므로, 내가 실제로 맡은 부분만 남기고 수정하세요.</p>
+    </div>
+    <h2 class="font-semibold">내 이력 / 경험</h2>
+    <textarea id="profile" rows="12" class="w-full border rounded p-2 text-sm" placeholder="프로젝트, 전공, 보유 기술, 활동 이력을 구체적인 문장으로 적어 주세요. 수치가 있으면 함께 적으세요."></textarea>
+    <button id="run" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white rounded py-2 font-semibold disabled:opacity-50">분석 시작</button>
+    <p id="status" class="text-sm text-slate-500"></p>
+  </section>
+
+  <section class="space-y-4">
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="bg-white rounded-xl shadow p-4">
+        <h2 class="font-semibold mb-2">역량 매칭도</h2>
+        <div class="text-center">
+          <div id="scoreNum" class="text-5xl font-extrabold text-indigo-600">-</div>
+          <div id="scoreBand" class="text-sm text-slate-500 mt-1"></div>
+          <div class="mt-3 h-3 bg-slate-200 rounded-full overflow-hidden">
+            <div id="scoreBar" class="h-3 bg-indigo-500 transition-all" style="width:0%"></div>
+          </div>
+          <div id="flags" class="mt-2 text-sm text-red-600"></div>
+        </div>
+        <ul id="breakdown" class="mt-3 text-sm space-y-1 text-slate-600"></ul>
+      </div>
+      <div class="bg-white rounded-xl shadow p-4">
+        <h2 class="font-semibold mb-2">추천 경험 TOP 2 및 전략</h2>
+        <div id="top" class="space-y-2 text-sm"></div>
+        <ul id="strategy" class="mt-3 list-disc pl-5 text-sm space-y-1"></ul>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-xl shadow p-4">
+      <h2 class="font-semibold mb-2">공고 요약</h2>
+      <div id="noticeSummary" class="text-sm space-y-1 text-slate-600"></div>
+    </div>
+
+    <div class="bg-white rounded-xl shadow p-4">
+      <h2 class="font-semibold mb-2">항목별 판정</h2>
+      <div id="items" class="text-sm overflow-x-auto"></div>
+    </div>
+
+    <div class="bg-white rounded-xl shadow p-4">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="font-semibold">초안 에디터</h2>
+        <div class="space-x-2">
+          <button id="copyAll" class="text-sm border rounded px-3 py-1 hover:bg-slate-50">전체 복사</button>
+          <button id="downloadMd" class="text-sm border rounded px-3 py-1 hover:bg-slate-50">.md 다운로드</button>
+          <button id="downloadTxt" class="text-sm border rounded px-3 py-1 hover:bg-slate-50">.txt 다운로드</button>
+        </div>
+      </div>
+      <div id="placeholders" class="text-sm text-amber-700 mb-2"></div>
+      <div id="drafts" class="space-y-4"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let currentDrafts = [];
+const VERDICT_LABEL = { met: '충족', partial: '부분 충족', none: '미충족' };
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+function renderNotice(notice) {
+  const n = notice || {};
+  const list = (arr) => (arr && arr.length ? arr.map((x) => esc(x.text || x)).join(' / ') : '-');
+  const acts = (n.activities || []).map(esc).join(', ') || '-';
+  $('noticeSummary').innerHTML =
+    '<div><b>지원 분야:</b> ' + esc(n.field || '-') + '</div>' +
+    '<div><b>마감일:</b> ' + esc(n.deadline || '명시 없음') + '</div>' +
+    '<div><b>주요 활동:</b> ' + acts + '</div>' +
+    '<div><b>필수 요건:</b> ' + list(n.required) + '</div>' +
+    '<div><b>우대 조건:</b> ' + list(n.preferred) + '</div>' +
+    '<div><b>지원서 문항:</b> ' + ((n.questions || []).map((q) => esc(q.id) + '(' + esc(q.type) + ') ' + esc(q.text)).join(' / ') || '-') + '</div>';
+}
+
+function renderReport(result) {
+  renderNotice(result.notice);
+  const r = result.report;
+  $('scoreNum').textContent = r.score;
+  $('scoreBand').textContent = r.band;
+  $('scoreBar').style.width = r.score + '%';
+  $('flags').textContent = r.flags.join(' / ');
+  const pct = (v) => (v === null ? '해당 없음' : Math.round(v * 100) + '%');
+  $('breakdown').innerHTML = [
+    '<li>필수 요건 충족률: ' + pct(r.breakdown.required) + ' (가중치 50%)</li>',
+    '<li>우대사항 충족률: ' + pct(r.breakdown.preferred) + ' (가중치 30%)</li>',
+    '<li>전공 적합도: ' + pct(r.breakdown.major) + ' (가중치 20%)</li>',
+    '<li class="text-xs text-slate-400">전공 판단 근거: ' + esc(result.diagnosis.majorFitReason || '-') + '</li>'
+  ].join('');
+
+  const d = result.diagnosis;
+  $('top').innerHTML = (d.topExperiences || []).slice(0, 2).map((e) =>
+    '<div class="border rounded p-2"><div class="font-semibold">' + esc(e.title) + '</div>' +
+    '<div class="text-slate-600">' + esc(e.why) + '</div>' +
+    '<div class="text-xs text-slate-400 mt-1">근거: ' + esc(e.evidence) + '</div></div>'
+  ).join('') || '<p class="text-slate-400">추천 경험이 없습니다.</p>';
+  $('strategy').innerHTML = (d.strategy || []).map((s) => '<li>' + esc(s) + '</li>').join('');
+
+  const rows = [].concat((d.required || []).map((i) => ['필수', i]), (d.preferred || []).map((i) => ['우대', i]));
+  $('items').innerHTML =
+    '<table class="w-full border-collapse"><thead><tr class="bg-slate-50 text-left">' +
+    '<th class="p-2 border">구분</th><th class="p-2 border">ID</th><th class="p-2 border">판정</th><th class="p-2 border">근거 인용</th></tr></thead><tbody>' +
+    rows.map(([kind, i]) =>
+      '<tr><td class="p-2 border">' + kind + '</td><td class="p-2 border">' + esc(i.id) +
+      '</td><td class="p-2 border">' + (VERDICT_LABEL[i.verdict] || esc(i.verdict)) +
+      '</td><td class="p-2 border text-slate-600">' + (esc(i.evidence) || '-') + '</td></tr>').join('') +
+    '</tbody></table>';
+}
+
+function draftToMarkdown(drafts) {
+  return drafts.map((d) => '## ' + d.questionId + ' (' + (d.type === 'star' ? 'STAR' : '기획서') + ')\n\n' + d.markdown + '\n').join('\n---\n\n');
+}
+
+function renderDrafts(result) {
+  currentDrafts = result.drafts || [];
+  const ph = result.placeholdersNeeded || [];
+  $('placeholders').textContent = ph.length ? '채워야 할 항목: ' + ph.join(', ') : '';
+  $('drafts').innerHTML = currentDrafts.map((d, idx) =>
+    '<div class="border rounded p-3">' +
+    '<div class="flex justify-between items-center mb-1">' +
+    '<span class="font-semibold text-sm">' + esc(d.questionId) + ' · ' + (d.type === 'star' ? 'STAR 자소서' : '기획서 뼈대') + '</span>' +
+    '<button data-copy="' + idx + '" class="text-xs border rounded px-2 py-1 hover:bg-slate-50">복사</button></div>' +
+    '<textarea data-idx="' + idx + '" rows="8" class="w-full border rounded p-2 text-sm font-mono">' + esc(d.markdown) + '</textarea></div>'
+  ).join('') || '<p class="text-slate-400 text-sm">생성된 초안이 없습니다.</p>';
+}
+
+$('drafts').addEventListener('click', (e) => {
+  const idx = e.target.dataset.copy;
+  if (idx === undefined) return;
+  navigator.clipboard.writeText(document.querySelector('textarea[data-idx="' + idx + '"]').value);
+});
+
+$('drafts').addEventListener('input', (e) => {
+  const idx = e.target.dataset.idx;
+  if (idx !== undefined) currentDrafts[idx].markdown = e.target.value;
+});
+
+$('copyAll').onclick = () => navigator.clipboard.writeText(draftToMarkdown(currentDrafts));
+
+function download(content, type, filename) {
+  const blob = new Blob([content], { type: type + ';charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+$('downloadMd').onclick = () => download(draftToMarkdown(currentDrafts), 'text/markdown', 'specfit-draft.md');
+$('downloadTxt').onclick = () =>
+  download(draftToMarkdown(currentDrafts).replace(/^#+\s?/gm, '').replace(/\*\*|__|`/g, ''), 'text/plain', 'specfit-draft.txt');
+
+$('ghImport').onclick = async () => {
+  const btn = $('ghImport');
+  const url = $('ghUrl').value.trim();
+  if (!url) {
+    $('status').textContent = 'GitHub 저장소 주소를 입력하세요.';
+    return;
+  }
+  btn.disabled = true;
+  $('status').textContent = 'GitHub 저장소 정보를 가져오는 중...';
+  try {
+    const res = await fetch('/api/github-import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || '가져오기 실패');
+    const profile = $('profile');
+    profile.value = profile.value.trim() ? profile.value.trim() + '\n\n' + data.text : data.text;
+    $('status').textContent = '저장소 내용을 이력 입력란에 추가했습니다.';
+  } catch (err) {
+    $('status').textContent = '오류: ' + err.message;
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+$('run').onclick = async () => {
+  const btn = $('run');
+  btn.disabled = true;
+  $('status').textContent = '분석 중... 공고 구조화, 판정, 초안 작성 순서로 수십 초 걸릴 수 있습니다.';
+  try {
+    const res = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ noticeText: $('notice').value, profileText: $('profile').value })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || '분석 실패');
+    renderReport(data);
+    renderDrafts(data);
+    $('status').textContent = '완료';
+  } catch (err) {
+    $('status').textContent = '오류: ' + err.message;
+  } finally {
+    btn.disabled = false;
+  }
+};
+</script>
+</body>
+</html>

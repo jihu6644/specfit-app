@@ -1,0 +1,14 @@
+﻿{
+  "name": "specfit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "공모전·대외활동 AI 역량 매칭 및 지원서 초안 빌더",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/score.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
