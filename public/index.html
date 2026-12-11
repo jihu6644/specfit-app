@@ -14,6 +14,10 @@
 
 <main class="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-4 p-4">
   <section class="bg-white rounded-xl shadow p-4 space-y-3 h-fit lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
+    <div class="space-y-1 border rounded p-2 bg-slate-50">
+      <label for="accessCode" class="text-sm font-semibold">접근 코드</label>
+      <input id="accessCode" type="password" autocomplete="off" placeholder="발급받은 접근 코드" class="w-full border rounded p-2 text-sm">
+    </div>
     <h2 class="font-semibold">공고 본문</h2>
     <textarea id="notice" rows="10" class="w-full border rounded p-2 text-sm" placeholder="공고 요강을 붙여넣으세요"></textarea>
     <div class="space-y-2 border rounded p-2 bg-slate-50">
@@ -187,7 +191,7 @@ $('ghImport').onclick = async () => {
   try {
     const res = await fetch('/api/github-import', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Access-Code': $('accessCode').value },
       body: JSON.stringify({ url })
     });
     const data = await res.json();
@@ -209,7 +213,7 @@ $('run').onclick = async () => {
   try {
     const res = await fetch('/api/analyze', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Access-Code': $('accessCode').value },
       body: JSON.stringify({ noticeText: $('notice').value, profileText: $('profile').value })
     });
     const data = await res.json();
